@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consulta Climática Técnica</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-white min-h-screen flex items-center justify-center p-4">
+    <div class="max-w-md w-full bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-700">
+        <h1 class="text-xl font-bold mb-4 border-b border-gray-700 pb-2">Consulta Climática</h1>
+        
+        <div class="flex gap-2 mb-4">
+            <input type="text" id="cityInput" placeholder="Ingrese ciudad..." 
+                   class="flex-1 p-2 rounded bg-gray-900 border border-gray-600 focus:outline-none focus:border-blue-500">
+            <button onclick="fetchWeather()" 
+                    class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded transition font-semibold">
+                Consultar
+            </button>
+        </div>
+
+        <div id="result" class="min-h-[100px] flex flex-col justify-center items-center text-center">
+            <p class="text-gray-400">Esperando entrada de datos...</p>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * NOTA TÉCNICA:
+          * Esta implementación carga la API Key dinámicamente desde env.json o .env.
+          * Los servidores locales suelen bloquear el acceso a archivos ocultos (que empiezan por un punto como .env),
+          * por lo que usamos env.json de forma preferente para evitar problemas de acceso.
+          */
+        let apiKey = "";
+
+        async function loadEnv() {
+            // 1. Intentar cargar desde env.json (recomendado para desarrollo local / producción estática)
+            try {
+                const response = await fetch('env.json');
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.OPENWEATHER_API_KEY) {
+                        apiKey = data.OPENWEATHER_API_KEY;
+                        console.log("API Key cargada exitosamente desde env.json");
+                        return;
+                    }
+                }
+            } catch (error) {
+                console.warn("No se pudo cargar env.json, intentando con .env:", error);
+            }
+
+            // 2. Respaldo: Intentar cargar desde .env
+            try {
+                const response = await fetch('.env');
+                if (response.ok) {
+                    const text = await response.text();
+                    const lines = text.split('\n');
+                    for (const line of lines) {
+                        const trimmedLine = line.trim();
+                        if (trimmedLine.startsWith('#') || !trimmedLine) continue;
+                        const delimiterIdx = trimmedLine.indexOf('=');
+                        if (delimiterIdx > -1) {
+                            const key = trimmedLine.substring(0, delimiterIdx).trim();
+                            const val = trimmedLine.substring(delimiterIdx + 1).trim().replace(/^['"]|['"]$/g, '');
+                            if (key === 'OPENWEATHER_API_KEY') {
+                                apiKey = val;
+                                console.log("API Key cargada exitosamente desde .env");
+                                return;
+                            }
+                        }
+                    }
+                }
+            } catch (error) {
+                console.warn("No se pudo cargar el archivo .env:", error);
+            }
+        }
+
+        // Cargar variables al iniciar la página
+        window.addEventListener('DOMContentLoaded', loadEnv);
+
+        async function fetchWeather() {
+            const city = document.getElementById('cityInput').value;
+            const resultDiv = document.getElementById('result');
+
+            if (!apiKey) {
+                let errorMsg = "Error: API Key no configurada. Configure su credencial OPENWEATHER_API_KEY en env.json o en .env.";
+                if (window.location.protocol === 'file:') {
+                    errorMsg += "<br><span class='text-gray-400 block mt-2 text-sm text-left bg-gray-900 p-2 rounded border border-gray-700'><strong>Nota de seguridad de CORS:</strong> Estás abriendo el archivo mediante <code>file://</code>. El navegador bloquea solicitudes fetch locales. Sirve la carpeta con un servidor local para habilitar la carga de configuración:<br><code class='text-blue-400 block mt-1'>npx serve</code> o <code class='text-blue-400 block mt-1'>python -m http.server</code></span>";
+                } else {
+                    errorMsg += "<br><span class='text-gray-400 block mt-2 text-sm text-left bg-gray-900 p-2 rounded border border-gray-700'><strong>Nota del servidor:</strong> El servidor local bloqueó el acceso a archivos ocultos como <code>.env</code> (Código 404/403). Hemos creado el archivo <code>env.json</code> como alternativa para solucionar esto. Asegúrate de recargar la página.</span>";
+                }
+                resultDiv.innerHTML = `<p class='text-red-400'>${errorMsg}</p>`;
+                return;
+            }
+
+            if (!city) {
+                resultDiv.innerHTML = "<p class='text-yellow-400'>Ingrese un nombre de ciudad válido.</p>";
+                return;
+            }
+
+            resultDiv.innerHTML = "<p class='text-blue-400'>Consultando...</p>";
+
+            try {
+                // Endpoint referencial de OpenWeatherMap
+                const url = `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${apiKey}&units=metric&lang=es`;
+                const response = await fetch(url);
+                
+                if (!response.ok) throw new Error("Ciudad no encontrada o error de conexión.");
+
+                const data = await response.json();
+                resultDiv.innerHTML = `
+                    <h2 class="text-2xl font-bold">${data.name}</h2>
+                    <p class="text-4xl my-2">${Math.round(data.main.temp)}°C</p>
+                    <p class="capitalize text-gray-300">${data.weather[0].description}</p>
+                `;
+            } catch (error) {
+                resultDiv.innerHTML = `<p class='text-red-400'>Error: ${error.message}</p>`;
+            }
+        }
+    </script>
+</body>
+</html>
